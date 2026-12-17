@@ -389,6 +389,11 @@
   </section>
 
   <section id="view-todo" class="view">
+    <div class="segmented" id="todoFilterSeg" style="margin:4px 0 6px">
+      <button class="on" data-filter="life">生活</button>
+      <button data-filter="uni">大学</button>
+      <button data-filter="all">ぜんぶ</button>
+    </div>
     <div id="todoSections"></div>
   </section>
 
@@ -497,7 +502,8 @@
         <button class="chip" data-pocket="bank">口座</button>
       </div>
     </div>
-    <div class="field-label">何に（任意）</div>
+    <div id="txCatWrap">
+    <div class="field-label" id="txCatLabel">何に（任意）</div>
     <div class="chips" id="txCatChips">
       <button class="chip" data-cat="昼食">昼食</button>
       <button class="chip" data-cat="おやつ">おやつ</button>
@@ -508,8 +514,11 @@
       <button class="chip" data-cat="給料">給料</button>
       <button class="chip" data-cat="その他">その他</button>
     </div>
+    </div>
+    <div id="txMemoWrap">
     <div class="field-label">メモ（任意）</div>
     <input id="txMemo" placeholder="何を買ったか" autocomplete="off">
+    </div>
     <button class="primary" id="txSaveBtn">記録する</button>
     <button class="ghost" data-close="txOverlay">やめる</button>
   </div>
@@ -549,6 +558,11 @@ function toast(msg) {
 function todayStr() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date());
 }
+// ルーティンの「今日」は朝5時切り替え（深夜0〜5時は前日扱い）
+function routineDayStr() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" })
+    .format(new Date(Date.now() - 5 * 60 * 60 * 1000));
+}
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -584,7 +598,7 @@ function demoRecalc() {
   }
   state.wallet.balances = b;
   state.today = todayStr();
-  for (const t of state.todos) if (t.kind === "routine") t.done = t.last_done_date === state.today;
+  for (const t of state.todos) if (t.kind === "routine") t.done = t.last_done_date === routineDayStr();
 }
 function demoLog(action, detail) {
   state.activity.unshift({ id: "a" + Date.now(), actor: "yugo", action, detail, created_at: new Date().toISOString() });
@@ -641,6 +655,8 @@ function duePill(t) {
 function todoHTML(t, i = 0, child = false) {
   const meta = [];
   if (t.tag) meta.push(`<span class="chip-mini plain">${esc(t.tag)}</span>`);
+  if (t.kind === "routine" && t.streak) meta.push(`<span class="chip-mini">${t.streak}日継続中</span>`);
+  if (t.kind === "routine" && t.excused_today) meta.push(`<span class="chip-mini green">今日は天音免除</span>`);
   meta.push(t.created_by === "amane"
     ? `<span class="chip-mini">天音が足した</span>`
     : `<span class="chip-mini green">ユウゴが足した</span>`);
@@ -735,12 +751,15 @@ function render() {
     </div>`).join("")
     : `<div class="empty">まだ動きはないよ</div>`;
 
+  const inFilter = (t) => todoFilter === "all" ? true
+    : todoFilter === "uni" ? t.tag === "大学" : t.tag !== "大学";
+  const fRoots = roots.filter(inFilter);
   const sections = [
-    ["ルーティン", "毎日リセット", roots.filter((t) => t.kind === "routine")],
-    ["やること", "", roots.filter((t) => t.kind === "single" && !t.done)
+    ["ルーティン", "朝5時リセット", fRoots.filter((t) => t.kind === "routine")],
+    ["やること", "", fRoots.filter((t) => t.kind === "single" && !t.done)
       .sort((a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : 1)],
-    ["長期", "", roots.filter((t) => t.kind === "long" && !t.done)],
-    ["完了ログ", "消えずに残る", roots.filter((t) => t.kind !== "routine" && t.done)],
+    ["長期", "", fRoots.filter((t) => t.kind === "long" && !t.done)],
+    ["完了ログ", "消えずに残る", fRoots.filter((t) => t.kind !== "routine" && t.done)],
   ];
   $("#todoSections").innerHTML = sections.map(([name, note, list]) => {
     if (!list.length && name === "完了ログ") return "";
@@ -786,7 +805,7 @@ function bindDynamic() {
     mutate({
       api: () => api("/api/todos/" + t.id, { method: "PATCH", body: JSON.stringify({ done: next }) }),
       demo: () => {
-        if (t.kind === "routine") t.last_done_date = next ? todayStr() : "";
+        if (t.kind === "routine") t.last_done_date = next ? routineDayStr() : "";
         else t.done = next;
         demoLog(next ? "todo_done" : "todo_undone", (next ? "完了：" : "戻した：") + t.title);
       },
@@ -847,7 +866,20 @@ document.querySelectorAll("#kindSeg button").forEach((b) => b.onclick = () => {
 chipGroup("tagChips", "tag", (v) => selectedTag = selectedTag === v ? "" : v);
 chipGroup("txPocketChips", "pocket", (v) => txPocket = v);
 chipGroup("txToChips", "pocket", (v) => txToPocket = v);
-chipGroup("txCatChips", "cat", (v) => txCategory = txCategory === v ? "" : v);
+let todoFilter = "life";
+document.querySelectorAll("#todoFilterSeg button").forEach((b) => b.onclick = () => {
+  todoFilter = b.dataset.filter;
+  document.querySelectorAll("#todoFilterSeg button").forEach((x) => x.classList.toggle("on", x === b));
+  render();
+});
+function bindCatChips() {
+  document.querySelectorAll("#txCatChips .chip").forEach((c) => c.onclick = () => {
+    txCategory = txCategory === c.dataset.cat ? "" : c.dataset.cat;
+    document.querySelectorAll("#txCatChips .chip").forEach((x) =>
+      x.classList.toggle("on", x.dataset.cat === txCategory));
+  });
+}
+bindCatChips();
 document.querySelectorAll("#quickAmounts .chip").forEach((c) => c.onclick = () => $("#txAmount").value = c.dataset.amt);
 
 function openSheet(id) { $("#" + id).classList.add("open"); }
@@ -873,8 +905,18 @@ document.querySelectorAll("[data-tx]").forEach((b) => b.onclick = () => {
   $("#txTitle").textContent = { out: "使った", in: "入った", transfer: "ポケット間を移動" }[txType];
   $("#txSub").textContent = txType === "out" ? "小さい出費ほど、ここで捕まえる"
     : txType === "in" ? "昼食代も給料も、入った分を残そう" : "合計は変わらない移動だよ";
-  $("#txPocketLabel").textContent = txType === "in" ? "どこへ" : "どこから";
+  $("#txPocketLabel").textContent = txType === "in" ? "どこへ入った" : "どこから";
   $("#txToWrap").style.display = txType === "transfer" ? "" : "none";
+  $("#txCatWrap").style.display = txType === "transfer" ? "none" : "";
+  $("#txMemoWrap").style.display = txType === "transfer" ? "none" : "";
+  txCategory = "";
+  const cats = txType === "in"
+    ? ["昼食代", "給料", "返金", "お小遣い", "その他"]
+    : ["昼食", "おやつ", "飲み物", "交通", "買い物", "その他"];
+  $("#txCatLabel").textContent = txType === "in" ? "どこから（任意）" : "何に（任意）";
+  $("#txCatChips").innerHTML = cats.map((c) => `<button class="chip" data-cat="${c}">${c}</button>`).join("");
+  bindCatChips();
+  $("#txMemo").placeholder = txType === "in" ? "補足（任意）" : "何を買ったか";
   $("#txAmount").value = ""; $("#txMemo").value = "";
   openSheet("txOverlay");
   setTimeout(() => $("#txAmount").focus(), 280);
@@ -882,7 +924,9 @@ document.querySelectorAll("[data-tx]").forEach((b) => b.onclick = () => {
 $("#txSaveBtn").onclick = () => {
   const amount = Number($("#txAmount").value);
   if (!Number.isInteger(amount) || amount <= 0) return toast("金額を入れてね");
-  const payload = { type: txType, pocket: txPocket, to_pocket: txToPocket, amount, category: txCategory, memo: $("#txMemo").value.trim() };
+  const payload = txType === "transfer"
+    ? { type: txType, pocket: txPocket, to_pocket: txToPocket, amount, category: "", memo: "" }
+    : { type: txType, pocket: txPocket, to_pocket: "", amount, category: txCategory, memo: $("#txMemo").value.trim() };
   closeSheet("txOverlay");
   vibrate(14);
   mutate({
