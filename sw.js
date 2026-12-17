@@ -1,4 +1,4 @@
-const CACHE_NAME = 'futari-kichi-v33'; // 更新時は v2, v3 と上げる
+const CACHE_NAME = 'futari-kichi-v34'; // 更新時は v2, v3 と上げる
 
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 const OPTIONAL_ASSETS = ['./icon-192.png', './icon-512.png'];
