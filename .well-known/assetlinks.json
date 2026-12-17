@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "dev.workers.app_1014gustav.futari_kichi.twa",
+    "sha256_cert_fingerprints": ["59:2E:DD:6A:0C:A5:A4:C9:5E:09:8F:A9:6D:3E:82:1F:FE:7D:C2:4D:E7:B6:C5:62:F7:9E:1E:6C:BB:58:CB:9E"]
+  }
+}]
