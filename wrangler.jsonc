@@ -1,0 +1,18 @@
+{
+  // Cloudflare Worker 設定。database_id は D1 を作った後に表示されるIDへ書き換える。
+  "name": "futari-kichi",
+  "main": "worker.js",
+  "compatibility_date": "2025-12-01",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "futari-kichi-db",
+      "database_id": "ここにD1のIDを貼る"
+    }
+  ]
+}
