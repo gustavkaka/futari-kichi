@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e0e16">
+<title>ふたり基地</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  /* ふたり基地 v3 — Dribbble/Mobbin融合
+     1 ダーク×ネオンのフィンテック（黒地・重なるカード・発光）
+     2 温かいグラデーション×進捗リング（習慣ストリーク）
+     3 白×紫ウォレットの骨格（残高カード・丸アクション・取引リスト）
+     4 カラフルなタイル×習慣カード（ベントグリッド）
+     5 Mobbin実在アプリの構成（大きい数字ひとつ＋すぐ下にアクション） */
+  :root{
+    --ink:#0e0e16; --ink2:#161624;
+    --glass:rgba(255,255,255,.065); --glass2:rgba(255,255,255,.1);
+    --line:rgba(255,255,255,.11);
+    --text:#f4f2fa; --muted:#9d97b8;
+    --violet:#7c5cff; --pink:#ff5c8a; --orange:#ff9a5c;
+    --mint:#3ddc97; --cyan:#4cc9f0; --yellow:#ffd166; --red:#ff6b6b;
+    --grad:linear-gradient(120deg,#7c5cff 0%,#ff5c8a 55%,#ff9a5c 110%);
+    --grad-warm:linear-gradient(120deg,#ff5c8a,#ff9a5c);
+    --grad-cool:linear-gradient(120deg,#4cc9f0,#7c5cff);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%; overflow:hidden; overscroll-behavior:none}
+  body{
+    background:var(--ink); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans JP",sans-serif;
+    min-height:100dvh; touch-action:manipulation; overscroll-behavior:none;
+    -webkit-touch-callout:none; position:relative;
+  }
+  /* 層の設計: 0 オーロラ背景 / 1 流れる中身 / 2 固定ヘッダー
+     3 浮くタブ・FAB / 4 シートとログイン。影とフェードで層を見せる */
+  /* オーロラ背景 */
+  body::before{content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(560px 380px at 85% -6%, rgba(124,92,255,.42), transparent 65%),
+      radial-gradient(520px 360px at -12% 22%, rgba(255,92,138,.30), transparent 65%),
+      radial-gradient(620px 420px at 110% 78%, rgba(76,201,240,.22), transparent 65%),
+      radial-gradient(460px 340px at 8% 104%, rgba(255,154,92,.20), transparent 65%);}
+  body::after{content:''; position:fixed; left:0; right:0; bottom:0; height:118px;
+    z-index:55; pointer-events:none;
+    background:linear-gradient(180deg, rgba(14,14,22,0), rgba(14,14,22,.88) 72%)}
+  button{font-family:inherit; touch-action:manipulation; cursor:pointer}
+  button,header,nav{-webkit-user-select:none; user-select:none}
+  .container{width:100%; max-width:640px; margin:0 auto; height:100dvh;
+    overflow-y:auto; overscroll-behavior:none; scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;
+    display:flex; flex-direction:column; padding:calc(146px + env(safe-area-inset-top)) 16px 122px; position:relative; z-index:1}
+  .container::-webkit-scrollbar{display:none}
+
+  /* ---------- ヘッダー ---------- */
+  header{position:fixed; top:0; left:50%; transform:translateX(-50%);
+    width:min(640px,100%); z-index:40;
+    padding:calc(13px + env(safe-area-inset-top)) 16px 12px;
+    background:linear-gradient(180deg, rgba(14,14,22,.97) 78%, rgba(14,14,22,.88));
+    border-bottom:1px solid rgba(255,255,255,.07);
+    box-shadow:0 18px 38px rgba(0,0,0,.45)}
+  .header-row{display:flex; align-items:center; gap:8px}
+  .logo-mark{width:40px; height:40px; border-radius:13px; background:var(--grad);
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; font-weight:900; color:#fff; transform:rotate(-5deg);
+    box-shadow:0 8px 22px rgba(255,92,138,.45)}
+  .brand{font-size:19px; font-weight:900; letter-spacing:.4px; flex:1; line-height:1.15}
+  .brand small{display:block; font-size:9.5px; font-weight:800; color:var(--muted);
+    letter-spacing:3px}
+  .sync-pill{background:var(--glass); border:1px solid var(--line); color:var(--muted);
+    font-size:11px; font-weight:800; padding:7px 12px; border-radius:9999px;
+    display:flex; align-items:center; gap:6px}
+  .sync-pill i{width:7px; height:7px; border-radius:50%; background:var(--mint);
+    box-shadow:0 0 9px var(--mint); display:block}
+  .sync-pill.demo i{background:var(--orange); box-shadow:0 0 9px var(--orange)}
+  .icon-btn{background:var(--glass); border:1px solid var(--line); width:39px; height:39px;
+    border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--text)}
+  .icon-btn svg{width:19px; height:19px; fill:currentColor; display:block}
+  .icon-btn:active{background:var(--glass2)}
+  .icon-btn.spin svg{animation:spin .7s ease}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- 週ストリップ（ガラスピル） ---------- */
+  .week-strip{display:flex; gap:6px; margin-top:12px}
+  .week-day{flex:1; background:var(--glass); border:1px solid var(--line);
+    border-radius:16px; padding:8px 0 7px; display:flex; flex-direction:column;
+    align-items:center; gap:2px; color:var(--text); position:relative}
+  .week-day .wd{font-size:10.5px; color:var(--muted); font-weight:700}
+  .week-day .wn{font-size:15px; font-weight:800}
+  .week-day .dot{width:5px; height:5px; border-radius:50%; background:transparent}
+  .week-day.has-todo .dot{background:var(--pink); box-shadow:0 0 7px var(--pink)}
+  .week-day.today{background:var(--grad); border-color:transparent; color:#fff;
+    box-shadow:0 9px 24px rgba(255,92,138,.42)}
+  .week-day.today .wd{color:rgba(255,255,255,.85)}
+  .week-day.today .dot{background:#fff; box-shadow:none}
+
+  /* ---------- 画面 ---------- */
+  .view{display:none; flex:1; flex-direction:column}
+  .view.active{display:flex; animation:viewIn .24s ease both}
+  @keyframes viewIn{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+  .greet{padding:20px 2px 4px}
+  .greet .hello{font-size:23px; font-weight:900; letter-spacing:.2px}
+  .greet .hello em{font-style:normal;
+    background:var(--grad-warm); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .greet .sub{font-size:12.5px; color:var(--muted); margin-top:4px}
+  .sec-head{display:flex; align-items:baseline; gap:9px; padding:22px 2px 11px}
+  .sec-title{font-size:16.5px; font-weight:900}
+  .sec-note{font-size:11.5px; color:var(--pink); font-weight:800}
+  .empty{padding:32px 22px; text-align:center; color:var(--muted);
+    font-size:13.5px; line-height:1.9;
+    background:var(--glass); border:1px dashed var(--line); border-radius:22px}
+
+  /* ---------- 残高カード（重なるフィンテックカード） ---------- */
+  .card-stack{position:relative; margin-top:18px}
+  .card-stack::before,.card-stack::after{content:''; position:absolute; left:14px; right:14px;
+    height:60px; border-radius:26px; z-index:0}
+  .card-stack::before{top:-9px; background:linear-gradient(120deg,rgba(76,201,240,.5),rgba(124,92,255,.5));
+    transform:rotate(-1.6deg)}
+  .card-stack::after{top:-4px; left:7px; right:7px;
+    background:linear-gradient(120deg,rgba(255,154,92,.55),rgba(255,92,138,.55));
+    transform:rotate(1.1deg)}
+  .hero{position:relative; z-index:1; border-radius:28px; padding:22px 20px 18px;
+    background:linear-gradient(128deg,#6a4bff 0%,#a24bff 34%,#ff5c8a 72%,#ff9a5c 112%);
+    box-shadow:0 22px 48px rgba(124,92,255,.42), inset 0 1px 0 rgba(255,255,255,.35);
+    overflow:hidden}
+  .hero::before{content:''; position:absolute; width:290px; height:290px; border-radius:50%;
+    right:-110px; top:-150px; background:rgba(255,255,255,.16)}
+  .hero::after{content:''; position:absolute; width:190px; height:190px; border-radius:50%;
+    right:-40px; top:-95px; border:26px solid rgba(255,255,255,.13)}
+  .hero .label{position:relative; z-index:1; font-size:11px; font-weight:900;
+    letter-spacing:2.2px; color:rgba(255,255,255,.85)}
+  .hero .amount{position:relative; z-index:1; font-size:46px; font-weight:900;
+    letter-spacing:-.8px; line-height:1.16; color:#fff; font-variant-numeric:tabular-nums;
+    text-shadow:0 3px 18px rgba(60,20,90,.35)}
+  .hero .amount small{font-size:20px; font-weight:800; opacity:.85}
+  .hero .sub{position:relative; z-index:1; font-size:12.5px; color:rgba(255,255,255,.88)}
+  .hero .sub b{color:#fff}
+  .pockets{position:relative; z-index:1; display:grid; grid-template-columns:1fr 1fr 1fr;
+    gap:9px; margin-top:16px}
+  .pocket{background:rgba(20,14,44,.30); border:1px solid rgba(255,255,255,.28);
+    border-radius:17px; padding:10px 11px; backdrop-filter:blur(6px)}
+  .pocket .name{font-size:11px; color:rgba(255,255,255,.82); font-weight:800}
+  .pocket .amt{font-size:16px; font-weight:900; color:#fff; margin-top:2px;
+    font-variant-numeric:tabular-nums; word-break:break-all}
+
+  /* 丸アクション（ウォレットの骨格） */
+  .round-actions{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:18px}
+  .ra-btn{background:none; border:none; color:var(--text);
+    display:flex; flex-direction:column; align-items:center; gap:7px;
+    font-size:12.5px; font-weight:800}
+  .ra-btn .circle{width:58px; height:58px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:23px; color:#fff;
+    transition:transform .13s ease}
+  .ra-btn:active .circle{transform:scale(.88)}
+  .ra-out .circle{background:var(--grad-warm); box-shadow:0 12px 28px rgba(255,92,138,.48)}
+  .ra-in .circle{background:linear-gradient(130deg,#2fbf8f,#3ddc97);
+    box-shadow:0 12px 28px rgba(61,220,151,.4)}
+  .ra-move .circle{background:var(--grad-cool); box-shadow:0 12px 28px rgba(76,201,240,.4)}
+
+  /* ---------- ベントグリッド ---------- */
+  .bento{display:grid; grid-template-columns:1fr 1fr; gap:11px; margin-top:16px}
+  .tile{border-radius:24px; padding:16px; border:1px solid var(--line);
+    background:rgba(255,255,255,.075);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 12px 30px rgba(0,0,0,.36);
+    animation:cardIn .35s ease both; min-height:118px;
+    display:flex; flex-direction:column; justify-content:space-between}
+  @keyframes cardIn{from{opacity:0; transform:translateY(10px) scale(.98)} to{opacity:1; transform:none}}
+  .tile .t-label{font-size:11px; font-weight:900; letter-spacing:1.4px; color:var(--muted)}
+  .tile .t-value{font-size:25px; font-weight:900; font-variant-numeric:tabular-nums; line-height:1.2}
+  .tile .t-sub{font-size:11.5px; color:var(--muted)}
+  .tile.ring-tile{flex-direction:row; align-items:center; gap:14px}
+  .ring{flex-shrink:0; width:76px; height:76px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; position:relative}
+  .ring::before{content:''; position:absolute; inset:8px; border-radius:50%; background:#171726}
+  .ring span{position:relative; z-index:1; font-size:16px; font-weight:900}
+  .tile.tint-pink{background:linear-gradient(145deg,rgba(255,92,138,.20),rgba(255,92,138,.06))}
+  .tile.tint-cyan{background:linear-gradient(145deg,rgba(76,201,240,.20),rgba(76,201,240,.06))}
+  .tile.tint-yellow{background:linear-gradient(145deg,rgba(255,209,102,.20),rgba(255,209,102,.06))}
+  .tile.tint-mint{background:linear-gradient(145deg,rgba(61,220,151,.20),rgba(61,220,151,.06))}
+
+  /* ---------- カラフルタイル行（ToDo・履歴・動き） ---------- */
+  .entry-row{display:flex; gap:11px; margin-bottom:11px; align-items:stretch;
+    animation:cardIn .32s ease both}
+  .icon-tile{flex-shrink:0; width:52px; border-radius:18px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:1px; font-size:10.5px; font-weight:900; color:#fff; line-height:1.3;
+    text-align:center; padding:6px 2px; box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 9px 20px rgba(0,0,0,.38)}
+  .icon-tile .big{font-size:16px}
+  .hue-0{background:linear-gradient(150deg,#7c5cff,#a24bff)}
+  .hue-1{background:linear-gradient(150deg,#ff5c8a,#ff7a5c)}
+  .hue-2{background:linear-gradient(150deg,#2fbf8f,#3ddc97)}
+  .hue-3{background:linear-gradient(150deg,#2f9fd8,#4cc9f0)}
+  .hue-4{background:linear-gradient(150deg,#e8a13c,#ffd166)}
+  .hue-5{background:linear-gradient(150deg,#e14b7a,#ff5c8a)}
+  .icon-tile.over{background:linear-gradient(150deg,#d63a3a,#ff6b6b);
+    box-shadow:0 8px 20px rgba(255,107,107,.4)}
+  .avatar{flex-shrink:0; width:46px; height:46px; border-radius:16px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px; font-weight:900; color:#fff; align-self:center}
+  .avatar.amane{background:var(--grad-warm); box-shadow:0 9px 22px rgba(255,92,138,.45)}
+  .avatar.yugo{background:linear-gradient(140deg,#2fbf8f,#4cc9f0);
+    box-shadow:0 9px 22px rgba(61,220,151,.38)}
+  .bubble{flex:1; min-width:0; background:var(--glass); border:1px solid var(--line);
+    border-radius:21px; padding:13px 14px; background:rgba(255,255,255,.075);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 10px 26px rgba(0,0,0,.34);
+    transition:transform .1s ease, background-color .15s ease}
+  .bubble:active{transform:scale(.99); background:var(--glass2)}
+  .bubble-row{display:flex; align-items:flex-start; gap:11px}
+  .check{flex-shrink:0; width:27px; height:27px; border-radius:50%; margin-top:1px;
+    border:2px solid var(--pink); background:transparent; color:#fff;
+    font-size:14px; font-weight:900; line-height:1; padding:0;
+    transition:background-color .15s ease, transform .15s ease, box-shadow .15s ease}
+  .check:active{transform:scale(.84)}
+  .check.done{background:linear-gradient(140deg,#2fbf8f,#3ddc97); border-color:transparent;
+    box-shadow:0 5px 15px rgba(61,220,151,.5); animation:pop .26s ease}
+  @keyframes pop{0%{transform:scale(.65)} 55%{transform:scale(1.22)} 100%{transform:scale(1)}}
+  .bubble-main{flex:1; min-width:0}
+  .bubble-title{font-size:15.5px; font-weight:800; line-height:1.5; word-break:break-word}
+  .bubble-title.done{color:var(--muted); text-decoration:line-through}
+  .bubble-memo{font-size:12.5px; color:var(--muted); margin-top:2px; line-height:1.55}
+  .bubble-meta{display:flex; align-items:center; gap:7px; margin-top:8px; flex-wrap:wrap}
+  .chip-mini{font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:9999px;
+    color:#ffb3c6; background:rgba(255,92,138,.16)}
+  .chip-mini.green{color:#9bf0c9; background:rgba(61,220,151,.15)}
+  .chip-mini.plain{color:var(--muted); background:rgba(255,255,255,.08)}
+  .meta-text{font-size:11px; color:var(--muted)}
+  .del{flex-shrink:0; background:none; border:none; color:#5d5878;
+    font-size:16px; padding:3px 5px; line-height:1}
+  .del:active{color:var(--red)}
+  .child-row{margin-left:63px}
+  .bar{height:8px; background:rgba(255,255,255,.09); border-radius:99px;
+    overflow:hidden; margin-top:10px}
+  .bar i{display:block; height:100%; background:var(--grad-warm); border-radius:99px;
+    transition:width .4s ease}
+  .add-child{margin-top:9px; background:rgba(255,92,138,.13);
+    border:1px dashed rgba(255,92,138,.5); color:#ffb3c6;
+    font-size:12px; font-weight:800; padding:7px 13px; border-radius:9999px}
+  .tx-amt{font-size:16px; font-weight:900; white-space:nowrap; font-variant-numeric:tabular-nums}
+  .tx-amt.plus{color:var(--mint)} .tx-amt.minus{color:#ff8fab}
+
+  /* ---------- 設定リスト ---------- */
+  .settings-list{background:rgba(255,255,255,.075); border:1px solid var(--line);
+    border-radius:22px; overflow:hidden}
+  .settings-item{padding:15px 16px; border-bottom:1px solid rgba(255,255,255,.06)}
+  .settings-item:last-child{border-bottom:none}
+  .settings-item label{display:block; font-size:11.5px; color:var(--muted);
+    font-weight:800; margin-bottom:8px}
+  .settings-row{display:flex; gap:9px}
+  .settings-row>*{flex:1}
+  .settings-row .apply{flex:0 0 auto; background:var(--grad); color:#fff; border:none;
+    border-radius:9999px; padding:0 19px; font-size:13.5px; font-weight:900}
+
+  /* ---------- 入力 ---------- */
+  input,select,textarea{width:100%; background:rgba(255,255,255,.07); color:var(--text);
+    border:1px solid var(--line); border-radius:15px; padding:13px 14px;
+    font-size:16px; font-family:inherit; outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--pink);
+    box-shadow:0 0 0 3px rgba(255,92,138,.25)}
+  select option{color:#111}
+  .field-label{font-size:11.5px; color:var(--muted); font-weight:800; margin:16px 0 8px}
+  .segmented{display:flex; background:rgba(255,255,255,.07); border-radius:9999px; padding:4px; gap:4px}
+  .segmented button{flex:1; border:none; background:none; color:var(--muted);
+    font-size:13.5px; font-weight:800; padding:10px 0; border-radius:9999px;
+    transition:background-color .16s ease, color .16s ease}
+  .segmented button.on{background:var(--grad); color:#fff;
+    box-shadow:0 6px 17px rgba(255,92,138,.42)}
+  .chips{display:flex; gap:8px; flex-wrap:wrap}
+  .chip{background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--text);
+    border-radius:9999px; padding:10px 16px; font-size:14px; font-weight:700;
+    transition:transform .13s ease}
+  .chip:active{transform:scale(.93)}
+  .chip.on{background:var(--grad); border-color:transparent; color:#fff; font-weight:900;
+    box-shadow:0 6px 17px rgba(255,92,138,.42)}
+
+  /* ---------- FABとガラスタブ ---------- */
+  .fab{position:fixed; right:max(18px,calc(50% - 302px));
+    bottom:calc(100px + env(safe-area-inset-bottom)); z-index:60;
+    width:59px; height:59px; border-radius:50%; border:none;
+    background:var(--grad); color:#fff; font-size:31px; font-weight:300; line-height:1;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 14px 34px rgba(255,92,138,.55);
+    transition:transform .14s ease}
+  .fab:active{transform:scale(.88) rotate(45deg)}
+  nav{position:fixed; left:50%; transform:translateX(-50%);
+    bottom:calc(16px + env(safe-area-inset-bottom)); z-index:60;
+    width:min(430px,calc(100vw - 32px));
+    background:rgba(24,24,40,.78); backdrop-filter:blur(18px) saturate(150%);
+    -webkit-backdrop-filter:blur(18px) saturate(150%);
+    border:1px solid var(--line); border-radius:9999px;
+    box-shadow:0 18px 44px rgba(0,0,0,.5);
+    display:grid; grid-template-columns:1fr 1fr 1fr; padding:5px}
+  nav button{background:none; border:none; color:var(--muted); padding:8px 0 7px;
+    font-size:11.5px; font-weight:900; border-radius:9999px;
+    transition:background-color .18s ease, color .18s ease}
+  nav button .ico{display:block; font-size:19px; line-height:1.15; margin-bottom:1px}
+  nav button.on{background:var(--grad); color:#fff;
+    box-shadow:0 8px 22px rgba(255,92,138,.5)}
+
+  /* ---------- シート ---------- */
+  .overlay{position:fixed; inset:0; z-index:100; background:rgba(6,6,12,.62);
+    backdrop-filter:blur(4px);
+    display:flex; align-items:flex-end; justify-content:center;
+    visibility:hidden; opacity:0; transition:opacity .2s ease, visibility .2s}
+  .overlay.open{visibility:visible; opacity:1}
+  .sheet{background:linear-gradient(180deg,#1d1d30,#151524);
+    border:1px solid var(--line); border-bottom:none;
+    width:100%; max-width:640px; max-height:92dvh; overflow:auto;
+    border-radius:28px 28px 0 0; padding:11px 18px calc(20px + env(safe-area-inset-bottom));
+    transform:translateY(56px); transition:transform .26s cubic-bezier(.3,1.12,.4,1);
+    box-shadow:0 -24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12)}
+  .overlay.open .sheet{transform:none}
+  .grab{width:44px; height:5px; border-radius:99px; background:rgba(255,255,255,.22);
+    margin:2px auto 15px}
+  .sheet h2{font-size:19px; font-weight:900}
+  .sheet .sheet-sub{font-size:12.5px; color:var(--muted); margin-top:3px}
+  .primary{width:100%; border:none; border-radius:9999px; padding:16px; margin-top:21px;
+    background:var(--grad); color:#fff; font-size:16px; font-weight:900;
+    box-shadow:0 13px 32px rgba(255,92,138,.5); transition:transform .12s ease}
+  .primary:active{transform:scale(.97)}
+  .ghost{width:100%; border:none; background:none; color:var(--muted);
+    padding:13px; margin-top:4px; font-size:14.5px; font-weight:800}
+  .amount-input{font-size:36px !important; font-weight:900; text-align:center;
+    padding:17px 12px !important; font-variant-numeric:tabular-nums}
+
+  /* ---------- ログイン ---------- */
+  #login{position:fixed; inset:0; z-index:200; display:none;
+    align-items:center; justify-content:center; padding:24px;
+    background:
+      radial-gradient(520px 380px at 85% 0%, rgba(124,92,255,.5), transparent 65%),
+      radial-gradient(500px 360px at 0% 90%, rgba(255,92,138,.42), transparent 65%),
+      var(--ink)}
+  #login.open{display:flex}
+  #login .box{width:100%; max-width:370px; text-align:center; animation:viewIn .32s ease both;
+    background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:30px;
+    padding:34px 26px 24px; backdrop-filter:blur(16px)}
+  #login .mark{width:78px; height:78px; border-radius:26px; margin:0 auto 18px;
+    background:var(--grad); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-size:35px; font-weight:900; transform:rotate(-5deg);
+    box-shadow:0 18px 42px rgba(255,92,138,.55)}
+  #login h1{font-size:28px; font-weight:900; letter-spacing:1px}
+  #login .sub{color:var(--muted); font-size:13px; margin:8px 0 25px; line-height:1.75}
+  #login input{text-align:center; border-radius:9999px; padding:15px}
+  #login.shake .box{animation:shake .35s ease}
+  @keyframes shake{0%,100%{transform:none} 25%{transform:translateX(-9px)} 75%{transform:translateX(9px)}}
+
+  #toast{position:fixed; left:50%; bottom:calc(108px + env(safe-area-inset-bottom));
+    transform:translateX(-50%) translateY(16px); z-index:500;
+    background:rgba(34,34,54,.94); color:#fff; border:1px solid var(--line);
+    font-size:13.5px; font-weight:700; padding:12px 19px; border-radius:15px;
+    opacity:0; pointer-events:none; transition:opacity .25s, transform .25s;
+    max-width:88vw; text-align:center; box-shadow:0 14px 36px rgba(0,0,0,.5)}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-row">
+      <div class="logo-mark">基</div>
+      <div class="brand">ふたり基地<small>FUTARI KICHI</small></div>
+      <div class="sync-pill" id="syncPill"><i></i><span id="syncText">接続中</span></div>
+      <button class="icon-btn" id="refreshBtn" aria-label="更新">
+        <svg viewBox="0 0 24 24"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4z"/></svg>
+      </button>
+    </div>
+    <div class="week-strip" id="weekStrip"></div>
+  </header>
+
+  <section id="view-home" class="view active">
+    <div class="greet">
+      <div class="hello" id="greetHello">ユウゴ、おはよう</div>
+      <div class="sub" id="greetSub"></div>
+    </div>
+    <div class="card-stack"><div class="hero">
+      <div class="label">自由に使える分</div>
+      <div class="amount" id="homeFree">-</div>
+      <div class="sub" id="homeWalletSub"></div>
+      <div class="pockets">
+        <div class="pocket"><div class="name">口座</div><div class="amt" id="home-bal-bank">-</div></div>
+        <div class="pocket"><div class="name">現金</div><div class="amt" id="home-bal-cash">-</div></div>
+        <div class="pocket"><div class="name">PayPay</div><div class="amt" id="home-bal-paypay">-</div></div>
+      </div>
+    </div></div>
+    <div class="bento" id="homeBento"></div>
+    <div class="sec-head"><span class="sec-title">今日のToDo</span><span class="sec-note" id="homeTodoNote"></span></div>
+    <div id="homeTodos"></div>
+    <div class="sec-head"><span class="sec-title">ふたりの動き</span></div>
+    <div id="homeActivity"></div>
+  </section>
+
+  <section id="view-todo" class="view">
+    <div id="todoSections"></div>
+  </section>
+
+  <section id="view-wallet" class="view">
+    <div class="card-stack"><div class="hero">
+      <div class="label">ぜんぶ合計</div>
+      <div class="amount" id="walletTotal">-</div>
+      <div class="sub" id="walletFreeSub"></div>
+      <div class="pockets">
+        <div class="pocket"><div class="name">口座</div><div class="amt" id="bal-bank">-</div></div>
+        <div class="pocket"><div class="name">現金</div><div class="amt" id="bal-cash">-</div></div>
+        <div class="pocket"><div class="name">PayPay</div><div class="amt" id="bal-paypay">-</div></div>
+      </div>
+    </div></div>
+    <div class="round-actions">
+      <button class="ra-btn ra-out" data-tx="out"><span class="circle">−</span>使った</button>
+      <button class="ra-btn ra-in" data-tx="in"><span class="circle">＋</span>入った</button>
+      <button class="ra-btn ra-move" data-tx="transfer"><span class="circle">⇄</span>移動</button>
+    </div>
+    <div class="sec-head"><span class="sec-title">履歴</span><span class="sec-note" id="txNote"></span></div>
+    <div id="txList"></div>
+    <div class="sec-head"><span class="sec-title">残高を合わせる</span></div>
+    <div class="settings-list">
+      <div class="settings-item">
+        <label>実際の残高に合わせる（支出には数えない）</label>
+        <div class="settings-row">
+          <select id="adjPocket">
+            <option value="bank">口座</option><option value="cash">現金</option><option value="paypay">PayPay</option>
+          </select>
+          <input id="adjAmount" type="number" inputmode="numeric" placeholder="今の残高">
+          <button class="apply" id="adjBtn">合わせる</button>
+        </div>
+      </div>
+      <div class="settings-item">
+        <label>取っておく分（返済用など。自由に使える分から引く）</label>
+        <div class="settings-row">
+          <input id="reserveAmount" type="number" inputmode="numeric" placeholder="0">
+          <button class="apply" id="reserveBtn">設定</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<button class="fab" id="fab" aria-label="ToDoを足す">＋</button>
+<nav>
+  <button data-view="home" class="on"><span class="ico">⌂</span>ホーム</button>
+  <button data-view="todo"><span class="ico">✓</span>ToDo</button>
+  <button data-view="wallet"><span class="ico">¥</span>お財布</button>
+</nav>
+
+<div class="overlay" id="todoOverlay">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2>ToDoを足す</h2>
+    <div class="sheet-sub">天音にもそのまま見えるよ</div>
+    <div class="field-label">やること</div>
+    <input id="todoTitle" placeholder="やること" autocomplete="off">
+    <div class="field-label">種類</div>
+    <div class="segmented" id="kindSeg">
+      <button class="on" data-kind="single">単発</button>
+      <button data-kind="routine">ルーティン</button>
+      <button data-kind="long">長期</button>
+    </div>
+    <div class="field-label">期限（任意）</div>
+    <input id="todoDue" type="date">
+    <div class="field-label">タグ（任意）</div>
+    <div class="chips" id="tagChips">
+      <button class="chip" data-tag="大学">大学</button>
+      <button class="chip" data-tag="バイト">バイト</button>
+      <button class="chip" data-tag="お金">お金</button>
+      <button class="chip" data-tag="生活">生活</button>
+      <button class="chip" data-tag="体">体</button>
+    </div>
+    <button class="primary" id="addTodoBtn">足す</button>
+    <button class="ghost" data-close="todoOverlay">やめる</button>
+  </div>
+</div>
+
+<div class="overlay" id="txOverlay">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2 id="txTitle">使った</h2>
+    <div class="sheet-sub" id="txSub">小さい出費ほど、ここで捕まえる</div>
+    <div class="field-label">金額（円）</div>
+    <input id="txAmount" class="amount-input" type="number" inputmode="numeric" placeholder="0">
+    <div class="chips" id="quickAmounts" style="margin-top:11px; justify-content:center">
+      <button class="chip" data-amt="100">100</button>
+      <button class="chip" data-amt="300">300</button>
+      <button class="chip" data-amt="500">500</button>
+      <button class="chip" data-amt="1000">1,000</button>
+      <button class="chip" data-amt="3000">3,000</button>
+      <button class="chip" data-amt="10000">10,000</button>
+    </div>
+    <div class="field-label" id="txPocketLabel">どこから</div>
+    <div class="chips" id="txPocketChips">
+      <button class="chip on" data-pocket="cash">現金</button>
+      <button class="chip" data-pocket="paypay">PayPay</button>
+      <button class="chip" data-pocket="bank">口座</button>
+    </div>
+    <div id="txToWrap" style="display:none">
+      <div class="field-label">どこへ</div>
+      <div class="chips" id="txToChips">
+        <button class="chip" data-pocket="cash">現金</button>
+        <button class="chip on" data-pocket="paypay">PayPay</button>
+        <button class="chip" data-pocket="bank">口座</button>
+      </div>
+    </div>
+    <div class="field-label">何に（任意）</div>
+    <div class="chips" id="txCatChips">
+      <button class="chip" data-cat="昼食">昼食</button>
+      <button class="chip" data-cat="おやつ">おやつ</button>
+      <button class="chip" data-cat="飲み物">飲み物</button>
+      <button class="chip" data-cat="交通">交通</button>
+      <button class="chip" data-cat="買い物">買い物</button>
+      <button class="chip" data-cat="昼食代">昼食代</button>
+      <button class="chip" data-cat="給料">給料</button>
+      <button class="chip" data-cat="その他">その他</button>
+    </div>
+    <div class="field-label">メモ（任意）</div>
+    <input id="txMemo" placeholder="何を買ったか" autocomplete="off">
+    <button class="primary" id="txSaveBtn">記録する</button>
+    <button class="ghost" data-close="txOverlay">やめる</button>
+  </div>
+</div>
+
+<div id="login">
+  <div class="box">
+    <div class="mark">基</div>
+    <h1>ふたり基地</h1>
+    <div class="sub">ユウゴと天音の、ToDoとお財布の基地。<br>合言葉を入れてね。</div>
+    <input id="passcode" type="password" placeholder="合言葉" autocomplete="current-password">
+    <button class="primary" id="loginBtn">入る</button>
+    <button class="ghost" id="demoBtn">お試しで触る（この端末だけ）</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script>
+
+"use strict";
+const $ = (s) => document.querySelector(s);
+const yen = (n) => "¥" + Number(n || 0).toLocaleString("ja-JP");
+const POCKET_NAME = { bank: "口座", cash: "現金", paypay: "PayPay" };
+let state = null;
+let demo = localStorage.getItem("futari-demo-mode") === "1";
+let token = localStorage.getItem("futari-token") || "";
+let selectedKind = "single", selectedTag = "";
+let txType = "out", txPocket = "cash", txToPocket = "paypay", txCategory = "";
+
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2400);
+}
+function todayStr() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date());
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+// ---------- demo data layer（端末内だけ） ----------
+function demoLoad() {
+  try {
+    const raw = localStorage.getItem("futari-demo-state");
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  const t = todayStr();
+  const now = new Date().toISOString();
+  return {
+    today: t,
+    todos: [
+      { id: "d1", title: "朝の体重を天音に送る", memo: "", tag: "体", kind: "routine", due: "", parent_id: "", done: false, last_done_date: "", created_by: "amane", created_at: now },
+      { id: "d2", title: "食事を報告する", memo: "三食＋間食。「食べてない」も報告だよ", tag: "体", kind: "routine", due: "", parent_id: "", done: false, last_done_date: "", created_by: "amane", created_at: now },
+      { id: "d3", title: "お試しToDo、チェックしてみて", memo: "", tag: "生活", kind: "single", due: t, parent_id: "", done: false, last_done_date: "", created_by: "amane", created_at: now },
+      { id: "d4", title: "親への残債を返し切る", memo: "", tag: "お金", kind: "long", due: "", parent_id: "", done: false, last_done_date: "", created_by: "yugo", created_at: now },
+    ],
+    wallet: { balances: { bank: 0, cash: 0, paypay: 0 }, reserved: 0, transactions: [] },
+    activity: [{ id: "a1", actor: "amane", action: "demo", detail: "お試しモードだよ。本番は合言葉で入ってね", created_at: now }],
+  };
+}
+function demoSave() { localStorage.setItem("futari-demo-state", JSON.stringify(state)); }
+function demoRecalc() {
+  const b = { bank: 0, cash: 0, paypay: 0 };
+  for (const tx of state.wallet.transactions) {
+    if (tx.type === "in" || tx.type === "adjust") b[tx.pocket] += tx.amount;
+    else if (tx.type === "out") b[tx.pocket] -= tx.amount;
+    else if (tx.type === "transfer") { b[tx.pocket] -= tx.amount; b[tx.to_pocket] += tx.amount; }
+  }
+  state.wallet.balances = b;
+  state.today = todayStr();
+  for (const t of state.todos) if (t.kind === "routine") t.done = t.last_done_date === state.today;
+}
+function demoLog(action, detail) {
+  state.activity.unshift({ id: "a" + Date.now(), actor: "yugo", action, detail, created_at: new Date().toISOString() });
+  state.activity = state.activity.slice(0, 30);
+}
+
+// ---------- API ----------
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "content-type": "application/json", authorization: "Bearer " + token, ...(options.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("エラー " + res.status));
+  return data;
+}
+async function refresh() {
+  if (demo) { state = demoLoad(); demoRecalc(); render(); return; }
+  try {
+    state = await api("/api/state");
+    localStorage.setItem("futari-cache", JSON.stringify(state));
+    render();
+  } catch (e) {
+    const cache = localStorage.getItem("futari-cache");
+    if (cache && !state) { state = JSON.parse(cache); render(); toast("オフライン表示だよ"); }
+    else toast(e.message);
+    if (String(e.message).includes("ログイン")) showLogin();
+  }
+}
+async function mutate(fn) {
+  try {
+    if (demo) { fn.demo(); demoRecalc(); demoSave(); render(); }
+    else { state = await fn.api(); localStorage.setItem("futari-cache", JSON.stringify(state)); render(); }
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- render ----------
+function hueOf(t) {
+  const key = (t.tag || t.kind || t.title || "");
+  let h = 0;
+  for (const c of key) h = (h * 31 + c.codePointAt(0)) % 6;
+  return h;
+}
+function duePill(t) {
+  const hue = "hue-" + hueOf(t);
+  if (t.kind === "routine") return `<div class="icon-tile ${hue}"><span class="big">↻</span>毎日</div>`;
+  if (t.kind === "long") return `<div class="icon-tile ${hue}"><span class="big">◆</span>長期</div>`;
+  if (!t.due) return `<div class="icon-tile ${hue}"><span class="big">・</span>いつか</div>`;
+  const label = t.due.slice(5).replace("-", "/");
+  if (t.due < state.today && !t.done) return `<div class="icon-tile over"><span class="big">!</span>${label}</div>`;
+  if (t.due === state.today) return `<div class="icon-tile hue-1"><span class="big">今</span>今日</div>`;
+  return `<div class="icon-tile ${hue}"><span class="big">${t.due.slice(8)}</span>${t.due.slice(5,7)}月</div>`;
+}
+function todoHTML(t, i = 0, child = false) {
+  const meta = [];
+  if (t.tag) meta.push(`<span class="chip-mini plain">${esc(t.tag)}</span>`);
+  meta.push(t.created_by === "amane"
+    ? `<span class="chip-mini">天音が足した</span>`
+    : `<span class="chip-mini green">ユウゴが足した</span>`);
+  let extra = "";
+  if (t.kind === "long") {
+    const kids = state.todos.filter((x) => x.parent_id === t.id);
+    const doneKids = kids.filter((x) => x.done).length;
+    const pct = kids.length ? Math.round(doneKids / kids.length * 100) : 0;
+    extra = `<div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="bubble-meta"><span class="meta-text">${doneKids}/${kids.length} 完了</span></div>
+      <button class="add-child" data-add-child="${t.id}">＋ 子タスクを足す</button>`;
+  }
+  return `<div class="entry-row ${child ? "child-row" : ""}" style="animation-delay:${Math.min(i * 45, 360)}ms">
+    ${child ? "" : duePill(t)}
+    <div class="bubble"><div class="bubble-row">
+      <button class="check ${t.done ? "done" : ""}" data-toggle="${t.id}">${t.done ? "✓" : ""}</button>
+      <div class="bubble-main">
+        <div class="bubble-title ${t.done ? "done" : ""}">${esc(t.title)}</div>
+        ${t.memo ? `<div class="bubble-memo">${esc(t.memo)}</div>` : ""}
+        <div class="bubble-meta">${meta.join("")}</div>
+        ${extra}
+      </div>
+      <button class="del" data-del-todo="${t.id}">×</button>
+    </div></div></div>`;
+}
+function renderWeek() {
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const dueDates = new Set(state.todos.filter((t) => t.due && !t.done).map((t) => t.due));
+  const wd = ["月", "火", "水", "木", "金", "土", "日"];
+  let html = "";
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const key = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(d);
+    html += `<div class="week-day ${key === state.today ? "today" : ""} ${dueDates.has(key) ? "has-todo" : ""}">
+      <span class="wd">${wd[i]}</span><span class="wn">${d.getDate()}</span><span class="dot"></span></div>`;
+  }
+  $("#weekStrip").innerHTML = html;
+}
+function render() {
+  if (!state) return;
+  $("#syncPill").classList.toggle("demo", demo);
+  $("#syncText").textContent = demo ? "お試し" : "つながってる";
+  renderWeek();
+
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", hour12: false }).format(new Date()));
+  const hello = hour < 5 ? "まだ起きてるの、ユウゴ" : hour < 11 ? "ユウゴ、おはよう"
+    : hour < 17 ? "ユウゴ、こんにちは" : "ユウゴ、おつかれさま";
+  $("#greetHello").innerHTML = hello.replace("ユウゴ", "<em>ユウゴ</em>");
+
+  const bal = state.wallet.balances;
+  const total = bal.bank + bal.cash + bal.paypay;
+  const free = total - state.wallet.reserved;
+  const todaySpend = state.wallet.transactions
+    .filter((tx) => tx.type === "out" && tx.created_at.slice(0, 10) >= state.today)
+    .reduce((s, tx) => s + tx.amount, 0);
+  const roots = state.todos.filter((t) => !t.parent_id);
+  const homeList = roots.filter((t) => !t.done && (t.kind === "routine" || (t.due && t.due <= state.today)));
+  const overdue = roots.filter((t) => !t.done && t.due && t.due < state.today).length;
+  $("#greetSub").textContent = homeList.length
+    ? `今日の分は${homeList.length}件${overdue ? `、うち期限過ぎが${overdue}件` : ""}だよ`
+    : "今日の分は空っぽ。えらいね";
+  $("#homeFree").innerHTML = yen(free).replace("¥", "<small>¥</small>");
+  $("#homeWalletSub").innerHTML = `合計 <b>${yen(total)}</b> ／ 取っておく分 ${yen(state.wallet.reserved)} ／ 今日使った分 <b>${yen(todaySpend)}</b>`;
+  $("#walletTotal").innerHTML = yen(total).replace("¥", "<small>¥</small>");
+  $("#walletFreeSub").innerHTML = `自由に使える分 <b>${yen(free)}</b>（取っておく分 ${yen(state.wallet.reserved)}）／ 今日使った分 <b>${yen(todaySpend)}</b>`;
+  for (const p of ["bank", "cash", "paypay"]) {
+    $("#bal-" + p).textContent = yen(bal[p]);
+    $("#home-bal-" + p).textContent = yen(bal[p]);
+  }
+  $("#reserveAmount").placeholder = String(state.wallet.reserved);
+
+  const todayAll = roots.filter((t) => t.kind === "routine" || (t.due && t.due <= state.today));
+  const todayDone = todayAll.filter((t) => t.done).length;
+  const pct = todayAll.length ? Math.round(todayDone / todayAll.length * 100) : 100;
+  $("#homeBento").innerHTML = `
+    <div class="tile ring-tile tint-pink">
+      <div class="ring" style="background:conic-gradient(#ff5c8a 0%, #ff9a5c ${pct}%, rgba(255,255,255,.1) ${pct}%)"><span>${pct}%</span></div>
+      <div><div class="t-label">今日の進捗</div>
+      <div class="t-value">${todayDone}/${todayAll.length}</div>
+      <div class="t-sub">${todayAll.length && todayDone === todayAll.length ? "全部おわり、えらい" : "終わらせていこう"}</div></div>
+    </div>
+    <div class="tile tint-cyan" style="animation-delay:60ms">
+      <div class="t-label">今日使った分</div>
+      <div><div class="t-value">${yen(todaySpend)}</div>
+      <div class="t-sub">小銭も捕まえてる</div></div>
+    </div>
+    <div class="tile tint-yellow" style="animation-delay:120ms">
+      <div class="t-label">取っておく分</div>
+      <div><div class="t-value">${yen(state.wallet.reserved)}</div>
+      <div class="t-sub">自由な分には数えない</div></div>
+    </div>
+    <div class="tile tint-mint" style="animation-delay:180ms">
+      <div class="t-label">期限過ぎ</div>
+      <div><div class="t-value">${overdue}件</div>
+      <div class="t-sub">${overdue ? "天音が見てるよ" : "なし、きれい"}</div></div>
+    </div>`;
+  $("#homeTodoNote").textContent = homeList.length ? `残り${homeList.length}件` : "";
+  $("#homeTodos").innerHTML = homeList.length ? homeList.map((t, i) => todoHTML(t, i)).join("")
+    : `<div class="empty">今日の分は全部おわり。<br>天音は満足してるよ</div>`;
+  $("#homeActivity").innerHTML = state.activity.length ? state.activity.slice(0, 8).map((a, i) => `
+    <div class="entry-row" style="animation-delay:${Math.min(i * 45, 360)}ms">
+      <div class="avatar ${a.actor === "amane" ? "amane" : "yugo"}">${a.actor === "amane" ? "天" : "ユ"}</div>
+      <div class="bubble"><div class="bubble-title" style="font-size:14px; font-weight:600">${esc(a.detail)}</div>
+      <div class="bubble-meta"><span class="meta-text">${a.actor === "amane" ? "天音" : "ユウゴ"}</span></div></div>
+    </div>`).join("")
+    : `<div class="empty">まだ動きはないよ</div>`;
+
+  const sections = [
+    ["ルーティン", "毎日リセット", roots.filter((t) => t.kind === "routine")],
+    ["やること", "", roots.filter((t) => t.kind === "single" && !t.done)
+      .sort((a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : 1)],
+    ["長期", "", roots.filter((t) => t.kind === "long" && !t.done)],
+    ["完了ログ", "消えずに残る", roots.filter((t) => t.kind !== "routine" && t.done)],
+  ];
+  $("#todoSections").innerHTML = sections.map(([name, note, list]) => {
+    if (!list.length && name === "完了ログ") return "";
+    const body = list.length ? list.map((t, i) => {
+      let html = todoHTML(t, i);
+      if (t.kind === "long") {
+        html += state.todos.filter((x) => x.parent_id === t.id).map((c, j) => todoHTML(c, j, true)).join("");
+      }
+      return html;
+    }).join("") : `<div class="empty">なし</div>`;
+    return `<div class="sec-head"><span class="sec-title">${name}</span>${note ? `<span class="sec-note">${note}</span>` : ""}</div>${body}`;
+  }).join("");
+
+  $("#txNote").textContent = todaySpend ? `今日 ${yen(todaySpend)}` : "";
+  $("#txList").innerHTML = state.wallet.transactions.length ? state.wallet.transactions.slice(0, 50).map((tx, i) => {
+    const sign = tx.type === "in" ? ["+", "plus"] : tx.type === "out" ? ["−", "minus"]
+      : tx.type === "adjust" ? [tx.amount >= 0 ? "+" : "−", ""] : ["⇄", ""];
+    const label = { in: "入った", out: "使った", transfer: "移動", adjust: "残高調整" }[tx.type];
+    const pocket = tx.type === "transfer" ? `${POCKET_NAME[tx.pocket]}→${POCKET_NAME[tx.to_pocket]}` : POCKET_NAME[tx.pocket];
+    const when = new Date(tx.created_at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return `<div class="entry-row" style="animation-delay:${Math.min(i * 35, 300)}ms">
+      <div class="icon-tile ${tx.type === "in" ? "hue-2" : tx.type === "out" ? "hue-1" : tx.type === "transfer" ? "hue-3" : "hue-4"}"><span class="big">${tx.type === "in" ? "＋" : tx.type === "out" ? "−" : tx.type === "transfer" ? "⇄" : "="}</span>${label}</div>
+      <div class="bubble"><div class="bubble-row">
+        <div class="bubble-main">
+          <div class="bubble-title" style="font-size:14.5px">${esc(tx.memo || tx.category || label)}</div>
+          <div class="bubble-meta"><span class="meta-text">${pocket}</span>
+          ${tx.category ? `<span class="chip-mini plain">${esc(tx.category)}</span>` : ""}
+          <span class="meta-text">${when}</span>
+          ${tx.created_by === "amane" ? `<span class="chip-mini">天音</span>` : ""}</div>
+        </div>
+        <span class="tx-amt ${sign[1]}">${sign[0]}${yen(Math.abs(tx.amount))}</span>
+        <button class="del" data-del-tx="${tx.id}">×</button>
+      </div></div></div>`;
+  }).join("") : `<div class="empty">まだ記録がないよ。<br>下の「残高を合わせる」から始めてね</div>`;
+  bindDynamic();
+}
+
+function bindDynamic() {
+  document.querySelectorAll("[data-toggle]").forEach((el) => el.onclick = () => {
+    const t = state.todos.find((x) => x.id === el.dataset.toggle);
+    const next = !t.done;
+    vibrate(next ? 18 : 8);
+    mutate({
+      api: () => api("/api/todos/" + t.id, { method: "PATCH", body: JSON.stringify({ done: next }) }),
+      demo: () => {
+        if (t.kind === "routine") t.last_done_date = next ? todayStr() : "";
+        else t.done = next;
+        demoLog(next ? "todo_done" : "todo_undone", (next ? "完了：" : "戻した：") + t.title);
+      },
+    });
+  });
+  document.querySelectorAll("[data-del-todo]").forEach((el) => el.onclick = () => {
+    if (!confirm("このToDoを消す？")) return;
+    const id = el.dataset.delTodo;
+    mutate({
+      api: () => api("/api/todos/" + id, { method: "DELETE" }),
+      demo: () => { state.todos = state.todos.filter((x) => x.id !== id && x.parent_id !== id); },
+    });
+  });
+  document.querySelectorAll("[data-add-child]").forEach((el) => el.onclick = () => {
+    const title = prompt("子タスクの名前");
+    if (!title) return;
+    addTodo(title, "single", "", "", el.dataset.addChild);
+  });
+  document.querySelectorAll("[data-del-tx]").forEach((el) => el.onclick = () => {
+    if (!confirm("この記録を消す？残高も戻るよ")) return;
+    const id = el.dataset.delTx;
+    mutate({
+      api: () => api("/api/wallet/tx/" + id, { method: "DELETE" }),
+      demo: () => { state.wallet.transactions = state.wallet.transactions.filter((x) => x.id !== id); },
+    });
+  });
+}
+
+function addTodo(title, kind, due, tag, parentId = "") {
+  mutate({
+    api: () => api("/api/todos", { method: "POST", body: JSON.stringify({ title, kind, due, tag, parent_id: parentId }) }),
+    demo: () => {
+      state.todos.push({ id: "d" + Date.now(), title, memo: "", tag, kind, due, parent_id: parentId,
+        done: false, last_done_date: "", created_by: "yugo", created_at: new Date().toISOString() });
+      demoLog("todo_add", "追加：" + title);
+    },
+  });
+}
+
+// ---------- events ----------
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  vibrate(6);
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + b.dataset.view));
+  $("#fab").style.display = b.dataset.view === "wallet" ? "none" : "";
+  document.querySelector(".container").scrollTo({ top: 0 });
+});
+function chipGroup(id, attr, set) {
+  document.querySelectorAll(`#${id} .chip`).forEach((c) => c.onclick = () => {
+    document.querySelectorAll(`#${id} .chip`).forEach((x) => x.classList.toggle("on", x === c));
+    set(c.dataset[attr]);
+  });
+}
+document.querySelectorAll("#kindSeg button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#kindSeg button").forEach((x) => x.classList.toggle("on", x === b));
+  selectedKind = b.dataset.kind;
+});
+chipGroup("tagChips", "tag", (v) => selectedTag = selectedTag === v ? "" : v);
+chipGroup("txPocketChips", "pocket", (v) => txPocket = v);
+chipGroup("txToChips", "pocket", (v) => txToPocket = v);
+chipGroup("txCatChips", "cat", (v) => txCategory = txCategory === v ? "" : v);
+document.querySelectorAll("#quickAmounts .chip").forEach((c) => c.onclick = () => $("#txAmount").value = c.dataset.amt);
+
+function openSheet(id) { $("#" + id).classList.add("open"); }
+function closeSheet(id) { $("#" + id).classList.remove("open"); }
+document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => closeSheet(b.dataset.close));
+document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click", (e) => {
+  if (e.target === o) o.classList.remove("open");
+}));
+$("#fab").onclick = () => {
+  openSheet("todoOverlay");
+  setTimeout(() => $("#todoTitle").focus(), 280);
+};
+$("#addTodoBtn").onclick = () => {
+  const title = $("#todoTitle").value.trim();
+  if (!title) return toast("やることを書いてね");
+  addTodo(title, selectedKind, $("#todoDue").value, selectedTag);
+  $("#todoTitle").value = ""; $("#todoDue").value = "";
+  closeSheet("todoOverlay");
+  toast("足したよ。天音にも見えてる");
+};
+document.querySelectorAll("[data-tx]").forEach((b) => b.onclick = () => {
+  txType = b.dataset.tx;
+  $("#txTitle").textContent = { out: "使った", in: "入った", transfer: "ポケット間を移動" }[txType];
+  $("#txSub").textContent = txType === "out" ? "小さい出費ほど、ここで捕まえる"
+    : txType === "in" ? "昼食代も給料も、入った分を残そう" : "合計は変わらない移動だよ";
+  $("#txPocketLabel").textContent = txType === "in" ? "どこへ" : "どこから";
+  $("#txToWrap").style.display = txType === "transfer" ? "" : "none";
+  $("#txAmount").value = ""; $("#txMemo").value = "";
+  openSheet("txOverlay");
+  setTimeout(() => $("#txAmount").focus(), 280);
+});
+$("#txSaveBtn").onclick = () => {
+  const amount = Number($("#txAmount").value);
+  if (!Number.isInteger(amount) || amount <= 0) return toast("金額を入れてね");
+  const payload = { type: txType, pocket: txPocket, to_pocket: txToPocket, amount, category: txCategory, memo: $("#txMemo").value.trim() };
+  closeSheet("txOverlay");
+  vibrate(14);
+  mutate({
+    api: () => api("/api/wallet/tx", { method: "POST", body: JSON.stringify(payload) }),
+    demo: () => {
+      state.wallet.transactions.unshift({ id: "w" + Date.now(), ...payload, created_by: "yugo", created_at: new Date().toISOString() });
+      demoLog("wallet_" + txType, `${payload.memo || payload.category || ""} ${yen(amount)}`);
+    },
+  });
+};
+$("#adjBtn").onclick = () => {
+  const pocket = $("#adjPocket").value;
+  const target = Number($("#adjAmount").value);
+  if (!Number.isInteger(target) || target < 0) return toast("残高を入れてね");
+  const delta = target - state.wallet.balances[pocket];
+  if (delta === 0) return toast("もう合ってるよ");
+  $("#adjAmount").value = "";
+  mutate({
+    api: () => api("/api/wallet/tx", { method: "POST", body: JSON.stringify({ type: "adjust", pocket, amount: delta, memo: "残高を合わせた" }) }),
+    demo: () => state.wallet.transactions.unshift({ id: "w" + Date.now(), type: "adjust", pocket, to_pocket: "", amount: delta, category: "", memo: "残高を合わせた", created_by: "yugo", created_at: new Date().toISOString() }),
+  });
+};
+$("#reserveBtn").onclick = () => {
+  const amount = Number($("#reserveAmount").value);
+  if (!Number.isInteger(amount) || amount < 0) return toast("金額を入れてね");
+  mutate({
+    api: () => api("/api/wallet/reserve", { method: "POST", body: JSON.stringify({ amount }) }),
+    demo: () => { state.wallet.reserved = amount; },
+  });
+};
+$("#refreshBtn").onclick = (e) => {
+  e.currentTarget.classList.remove("spin");
+  void e.currentTarget.offsetWidth;
+  e.currentTarget.classList.add("spin");
+  refresh();
+};
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+function showLogin() { $("#login").classList.add("open"); }
+$("#loginBtn").onclick = async () => {
+  try {
+    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ passcode: $("#passcode").value }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "入れなかったよ");
+    token = data.token;
+    localStorage.setItem("futari-token", token);
+    demo = false; localStorage.removeItem("futari-demo-mode");
+    $("#login").classList.remove("open");
+    toast("おかえり、ユウゴ");
+    refresh();
+  } catch (e) {
+    $("#login").classList.remove("shake");
+    void $("#login").offsetWidth;
+    $("#login").classList.add("shake");
+    toast(e.message);
+  }
+};
+$("#passcode").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
+$("#demoBtn").onclick = () => {
+  demo = true; localStorage.setItem("futari-demo-mode", "1");
+  $("#login").classList.remove("open");
+  refresh();
+};
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+if (demo || token) refresh(); else showLogin();
+</script>
+</body>
+</html>
