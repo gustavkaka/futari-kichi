@@ -50,7 +50,7 @@
   .container{width:100%; max-width:640px; margin:0 auto; height:100dvh;
     overflow-y:auto; overscroll-behavior:none; scrollbar-width:none;
     -webkit-overflow-scrolling:touch;
-    display:flex; flex-direction:column; padding:calc(146px + env(safe-area-inset-top)) 16px 122px; position:relative; z-index:1}
+    display:flex; flex-direction:column; padding:calc(84px + env(safe-area-inset-top)) 16px 122px; position:relative; z-index:1}
   .container::-webkit-scrollbar{display:none}
 
   /* ---------- ヘッダー ---------- */
@@ -364,7 +364,6 @@
         <svg viewBox="0 0 24 24"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4z"/></svg>
       </button>
     </div>
-    <div class="week-strip" id="weekStrip"></div>
   </header>
 
   <section id="view-home" class="view active">
@@ -667,26 +666,10 @@ function todoHTML(t, i = 0, child = false) {
       <button class="del" data-del-todo="${t.id}">×</button>
     </div></div></div>`;
 }
-function renderWeek() {
-  const now = new Date();
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  const dueDates = new Set(state.todos.filter((t) => t.due && !t.done).map((t) => t.due));
-  const wd = ["月", "火", "水", "木", "金", "土", "日"];
-  let html = "";
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(monday); d.setDate(monday.getDate() + i);
-    const key = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(d);
-    html += `<div class="week-day ${key === state.today ? "today" : ""} ${dueDates.has(key) ? "has-todo" : ""}">
-      <span class="wd">${wd[i]}</span><span class="wn">${d.getDate()}</span><span class="dot"></span></div>`;
-  }
-  $("#weekStrip").innerHTML = html;
-}
 function render() {
   if (!state) return;
   $("#syncPill").classList.toggle("demo", demo);
   $("#syncText").textContent = demo ? "お試し" : "つながってる";
-  renderWeek();
 
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", hour12: false }).format(new Date()));
   const hello = hour < 5 ? "まだ起きてるの、ユウゴ" : hour < 11 ? "ユウゴ、おはよう"
@@ -702,9 +685,10 @@ function render() {
   const roots = state.todos.filter((t) => !t.parent_id);
   const homeList = roots.filter((t) => !t.done && (t.kind === "routine" || (t.due && t.due <= state.today)));
   const overdue = roots.filter((t) => !t.done && t.due && t.due < state.today).length;
-  $("#greetSub").textContent = homeList.length
+  const dateLabel = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" }).format(new Date());
+  $("#greetSub").textContent = dateLabel + " ・ " + (homeList.length
     ? `今日の分は${homeList.length}件${overdue ? `、うち期限過ぎが${overdue}件` : ""}だよ`
-    : "今日の分は空っぽ。えらいね";
+    : "今日の分は空っぽ。えらいね");
   $("#homeFree").innerHTML = yen(free).replace("¥", "<small>¥</small>");
   $("#homeWalletSub").innerHTML = `合計 <b>${yen(total)}</b> ／ 取っておく分 ${yen(state.wallet.reserved)} ／ 今日使った分 <b>${yen(todaySpend)}</b>`;
   $("#walletTotal").innerHTML = yen(total).replace("¥", "<small>¥</small>");
