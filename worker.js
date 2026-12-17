@@ -18,6 +18,12 @@ function todayJST() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date());
 }
 
+// ルーティンの「今日」は朝5時切り替え（深夜0〜5時は前日扱い）
+function routineDayJST() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" })
+    .format(new Date(Date.now() - 5 * 60 * 60 * 1000));
+}
+
 function nowISO() {
   return new Date().toISOString();
 }
@@ -49,6 +55,9 @@ async function ensureSchema(env) {
           created_by TEXT DEFAULT '', created_at TEXT, deleted_at TEXT DEFAULT ''
         )`,
         `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
+        `CREATE TABLE IF NOT EXISTS routine_log (
+          todo_id TEXT, day TEXT, status TEXT, PRIMARY KEY (todo_id, day)
+        )`,
         `CREATE TABLE IF NOT EXISTS activity (
           id TEXT PRIMARY KEY, actor TEXT, action TEXT, detail TEXT, created_at TEXT
         )`,
@@ -88,11 +97,29 @@ function validAmount(v, allowNegative = false) {
 
 async function getState(env) {
   const today = todayJST();
+  const rDay = routineDayJST();
+  const logs = (await env.DB.prepare("SELECT todo_id, day, status FROM routine_log").all()).results;
+  const logMap = {};
+  for (const l of logs) (logMap[l.todo_id] ||= {})[l.day] = l.status;
+  const shiftDay = (d, n) => {
+    const dt = new Date(d + "T12:00:00Z");
+    dt.setUTCDate(dt.getUTCDate() + n);
+    return dt.toISOString().slice(0, 10);
+  };
+  const streakOf = (id) => {
+    const days = logMap[id] || {};
+    let cur = days[rDay] ? rDay : shiftDay(rDay, -1);
+    let n = 0;
+    while (days[cur]) { n++; cur = shiftDay(cur, -1); }
+    return n;
+  };
   const todos = (await env.DB.prepare(
     "SELECT * FROM todos WHERE deleted_at = '' ORDER BY created_at ASC"
   ).all()).results.map((t) => ({
     ...t,
-    done: t.kind === "routine" ? t.last_done_date === today : !!t.done,
+    done: t.kind === "routine" ? t.last_done_date === rDay : !!t.done,
+    streak: t.kind === "routine" ? streakOf(t.id) : 0,
+    excused_today: t.kind === "routine" && (logMap[t.id] || {})[rDay] === "excused",
   }));
   const txs = (await env.DB.prepare(
     "SELECT * FROM wallet_tx WHERE deleted_at = '' ORDER BY created_at DESC LIMIT 200"
@@ -181,15 +208,38 @@ export default {
         const title = b.title !== undefined ? cleanText(b.title, 120) || row.title : row.title;
         const memo = b.memo !== undefined ? cleanText(b.memo) : row.memo;
         const due = b.due !== undefined ? cleanText(b.due, 10) : row.due;
+        const tag = b.tag !== undefined ? cleanText(b.tag, 30) : row.tag;
         let done = row.done;
         let lastDone = row.last_done_date;
         if (b.done !== undefined) {
-          if (row.kind === "routine") lastDone = b.done ? todayJST() : "";
+          if (row.kind === "routine") lastDone = b.done ? routineDayJST() : "";
           else done = b.done ? 1 : 0;
         }
         await env.DB.prepare(
-          "UPDATE todos SET title = ?, memo = ?, due = ?, done = ?, last_done_date = ?, updated_at = ? WHERE id = ?"
-        ).bind(title, memo, due, done, lastDone, nowISO(), id).run();
+          "UPDATE todos SET title = ?, memo = ?, due = ?, tag = ?, done = ?, last_done_date = ?, updated_at = ? WHERE id = ?"
+        ).bind(title, memo, due, tag, done, lastDone, nowISO(), id).run();
+        if (row.kind === "routine" && b.done !== undefined) {
+          if (b.done) {
+            await env.DB.prepare(
+              "INSERT INTO routine_log (todo_id, day, status) VALUES (?, ?, 'done') ON CONFLICT(todo_id, day) DO UPDATE SET status = 'done'"
+            ).bind(id, routineDayJST()).run();
+          } else {
+            await env.DB.prepare("DELETE FROM routine_log WHERE todo_id = ? AND day = ? AND status = 'done'")
+              .bind(id, routineDayJST()).run();
+          }
+        }
+        if (row.kind === "routine" && b.excuse !== undefined) {
+          const day = /^\d{4}-\d{2}-\d{2}$/.test(b.day || "") ? b.day : routineDayJST();
+          if (b.excuse) {
+            await env.DB.prepare(
+              "INSERT INTO routine_log (todo_id, day, status) VALUES (?, ?, 'excused') ON CONFLICT(todo_id, day) DO UPDATE SET status = 'excused'"
+            ).bind(id, day).run();
+            await logActivity(env, role, "todo_excuse", `${row.title}（${day} 天音免除）`);
+          } else {
+            await env.DB.prepare("DELETE FROM routine_log WHERE todo_id = ? AND day = ? AND status = 'excused'")
+              .bind(id, day).run();
+          }
+        }
         if (b.done !== undefined) {
           await logActivity(env, role, b.done ? "todo_done" : "todo_undone", row.title);
         }
